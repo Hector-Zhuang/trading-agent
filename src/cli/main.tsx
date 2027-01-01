@@ -17,6 +17,7 @@ import {
 import {
   APP_NAME,
   APP_TITLE,
+  type Event,
   errorText,
   type ModelRoute,
   message,
@@ -44,6 +45,8 @@ import {
   tauricSessions,
 } from "../engine/index.js";
 import { EXIT, runHeadless } from "../headless/run.js";
+import { paperTradeTool } from "../tools/paper-trade.js";
+import { paperWatchlistTool } from "../tools/paper-watchlist.js";
 import { type Args, EXIT_USAGE, misuseOf, parse, USAGE } from "./args.js";
 import type { ChatControls } from "./ChatApp.js";
 import { FlowCancelledError } from "./form/form-ui.js";
@@ -123,7 +126,11 @@ async function main(argv: string[]): Promise<number> {
     return EXIT_USAGE;
   }
   const headless = values.prompt !== undefined;
-  if (!headless && (!process.stdin.isTTY || !process.stdout.isTTY)) {
+  // One-shot session maintenance invoked by the web backend: summarize a saved session now, print
+  // compaction events as JSONL and exit. Needs neither a prompt nor a terminal UI.
+  const compactId = values.compact;
+  const maintenance = compactId !== undefined;
+  if (!headless && !maintenance && (!process.stdin.isTTY || !process.stdout.isTTY)) {
     toErr(`${message("cli.needsTerminal", { app: APP_NAME })}\n`);
     return EXIT_USAGE;
   }
@@ -132,17 +139,18 @@ async function main(argv: string[]): Promise<number> {
     ...(values.reasoning !== undefined ? { reasoning: values.reasoning } : {}),
   };
   // A resumed session runs on the model it ran on, unless one is given now; its key is the one found now.
+  const resumeTarget = values.resume ?? compactId;
   const resuming =
-    values.resume ?? (values.continue ? (await listSessions(paths.home, { limit: 1 }))[0]?.id : undefined);
+    resumeTarget ?? (values.continue ? (await listSessions(paths.home, { limit: 1 }))[0]?.id : undefined);
   // A session named that is only in the Tauric account is copied here first (sync on, with a key), so it
   // opens on its own route as any session here does.
   let copied = false;
-  if (values.resume !== undefined && !(await isHere(paths.home, values.resume))) {
+  if (resumeTarget !== undefined && !(await isHere(paths.home, resumeTarget))) {
     const saved = await loadSettings(process.env, { paths });
     if (saved.sync && saved.tauricKey) {
       try {
         copied =
-          (await download(paths.home, values.resume, tauricSessions(saved.tauricKey))) === "downloaded";
+          (await download(paths.home, resumeTarget, tauricSessions(saved.tauricKey))) === "downloaded";
       } catch (error) {
         toErr(
           `${error instanceof SessionError ? error.message : message("sync.copyFailed", { reason: errorText(error) })}\n`,
@@ -160,11 +168,16 @@ async function main(argv: string[]): Promise<number> {
     savedRoute: async () =>
       resuming !== undefined && values.model === undefined ? savedRoute(paths.home, resuming) : undefined,
   };
-  let startup = await resolveStartup(modelFlags, startupDeps, { interactive: !headless });
+  let startup = await resolveStartup(modelFlags, startupDeps, { interactive: !headless && !maintenance });
   // Nothing usable: the setup, then the same choice again with what it saved.
   if (startup.kind === "setup") {
+    // A maintenance subprocess has no terminal to run first-run setup in.
+    if (maintenance) {
+      toErr(setupHelp());
+      return EXIT_USAGE;
+    }
     if (!(await firstRunSetup(startup.settings, startupDeps, paths))) return EXIT.cancelled;
-    startup = await resolveStartup(modelFlags, startupDeps, { interactive: !headless });
+    startup = await resolveStartup(modelFlags, startupDeps, { interactive: !headless && !maintenance });
   }
   const settings = startup.settings;
   // The route the session runs on, as the choice read it: checked again once the session is held.
@@ -190,7 +203,7 @@ async function main(argv: string[]): Promise<number> {
   // copy that can be updated from here is asked whether to update now; any other is told in the news line, as
   // is one that updates itself when that has not worked.
   const ending = new AbortController();
-  const source = headless ? undefined : updateSource();
+  const source = headless || maintenance ? undefined : updateSource();
   const way = source ? updateWay(process.execPath) : undefined;
   const automatic = settings.autoUpdate && way?.kind === "self";
   const replaceSelf = () =>
@@ -273,8 +286,13 @@ async function main(argv: string[]): Promise<number> {
         chatgptAuthPath: paths.chatgptAuth,
         secrets: liveKeys,
         // A question the agent asks needs a person to answer it: none is there in a headless run.
-        asks: !headless,
+        asks: !headless && !maintenance,
         ...(catalog ? { catalog } : {}),
+        // Web integration only: the NestJS bridge exports PAPER_TRADING_URL for its CLI child.
+        // The normal TUI/CLI has no such env var, so its toolset and behavior are unchanged.
+        ...(process.env.PAPER_TRADING_URL
+          ? { mainTools: [paperTradeTool(), paperWatchlistTool()] }
+          : {}),
         ...init,
       });
     // Sessions are copied to Tauric only when sync is on, and never without a Tauric key.
@@ -362,6 +380,42 @@ async function main(argv: string[]): Promise<number> {
   // The chat's session, switched in place by /new and /resume; closed as whichever it is then.
   let host: SessionHost | undefined;
   try {
+    if (maintenance && compactId) {
+      // One-shot manual compaction (web UI "Compact now"): JSONL lifecycle envelopes + a final
+      // compactResult line, then exit. The session is closed by the outer finally.
+      const stopping = new AbortController();
+      const stop = (signal: NodeJS.Signals) => {
+        if (stopping.signal.aborted) process.exit(signal === "SIGTERM" ? 143 : EXIT.cancelled);
+        stopping.abort();
+      };
+      process.on("SIGINT", stop);
+      process.on("SIGTERM", stop);
+      let seq = 0;
+      const emitEnvelope = (event: Event) => {
+        const envelope = {
+          v: 1,
+          seq: ++seq,
+          ts: new Date().toISOString(),
+          session: session.id,
+          turn: "compact",
+          run: "compact",
+          event,
+        };
+        process.stdout.write(`${JSON.stringify(envelope)}\n`);
+      };
+      try {
+        const result = await session.compactNow(stopping.signal, emitEnvelope);
+        if (values.json) process.stdout.write(`${JSON.stringify({ compactResult: result })}\n`);
+        else if (result.status === "completed")
+          toOut(`Compacted ${result.turns} turn(s); kept ${result.kept} as-is.\n`);
+        else if (result.status === "skipped") toOut(`Compaction skipped: ${result.reason}\n`);
+        else toErr(`Compaction failed: ${result.error.message}\n`);
+        return result.status === "failed" ? 1 : 0;
+      } finally {
+        process.off("SIGINT", stop);
+        process.off("SIGTERM", stop);
+      }
+    }
     if (headless) {
       for (const notice of notices) toErr(`${notice}\n`);
       // An interrupt or a termination stops the turn, which ends and is saved; a second one leaves at once.

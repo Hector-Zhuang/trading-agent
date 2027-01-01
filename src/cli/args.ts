@@ -26,6 +26,7 @@ export function parse(argv: string[]) {
       yes: { type: "boolean" },
       continue: { type: "boolean", short: "c" },
       resume: { type: "string" },
+      compact: { type: "string" },
       model: { type: "string" },
       reasoning: { type: "string" },
       help: { type: "boolean", short: "h" },
@@ -44,7 +45,7 @@ const ARGUMENTS: Record<string, number> = {
   update: 0,
 };
 /** Flags only a question (a session or -p) reads. */
-const RUN_FLAGS = ["prompt", "limit", "json", "continue", "resume", "model", "reasoning"] as const;
+const RUN_FLAGS = ["prompt", "limit", "json", "continue", "resume", "compact", "model", "reasoning"] as const;
 
 /**
  * What is wrong with `command`, its arguments `rest` and the flags given, if anything: a flag or an
@@ -66,7 +67,10 @@ export function misuseOf(
   }
   if (values.yes && command !== "sessions")
     return message("cli.flagNotFor", { flag: "yes", command: command ?? "a question" });
-  if (values.json && values.prompt === undefined) return message("cli.jsonNeedsPrompt");
+  if (values.json && values.prompt === undefined && values.compact === undefined)
+    return message("cli.jsonNeedsPrompt");
+  if (values.compact !== undefined && (values.resume !== undefined || values.continue || values.prompt !== undefined))
+    return "The --compact <session-id> flag cannot be combined with --resume, --continue or -p.";
   if (values.resume !== undefined && values.continue) return message("cli.resumeOrContinue");
   if (command !== undefined) return message("cli.unknownCommand", { command });
   if (values.prompt !== undefined && !values.prompt.trim()) return message("cli.emptyQuestion");

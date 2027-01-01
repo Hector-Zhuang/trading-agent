@@ -25487,10 +25487,8 @@
           }
         },
         "required": [
-          "article_ids",
           "thesis_revision",
-          "articles",
-          "articles_total"
+          "articles"
         ],
         "type": "object"
       },
@@ -28747,7 +28745,6 @@
           "object",
           "instrument",
           "authorship",
-          "data_session",
           "prepared_for",
           "generated_at",
           "known_at",
@@ -30325,8 +30322,7 @@
           }
         },
         "required": [
-          "digests",
-          "cutoff_at"
+          "digests"
         ],
         "type": "object"
       },

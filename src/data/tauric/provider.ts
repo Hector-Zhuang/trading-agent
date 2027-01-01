@@ -342,7 +342,10 @@ export function tauricProvider(client: TauricClient) {
           const answer = await client.thesis(symbol, call);
           return {
             instrument: answer.instrument ?? null,
-            for_date: answer.evidence?.cutoff_at ?? null,
+            // The live API moved the cutoff into point_in_time.known_at and now sends
+            // evidence as digest references without cutoff_at; accept either shape.
+            for_date:
+              answer.evidence?.cutoff_at ?? answer.point_in_time?.known_at ?? null,
             generated_at: answer.generated_at ?? null,
             superseded: answer.superseded ?? null,
             stance: null,

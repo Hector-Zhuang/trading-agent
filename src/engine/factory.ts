@@ -34,6 +34,7 @@ import { type ProviderDeps, providerOf } from "../models/providers.js";
 import { computeTools, dataTools } from "../tools/catalog.js";
 import type { EvidenceStore } from "../tools/evidence-store.js";
 import { evidenceTool, ToolRegistry } from "../tools/index.js";
+import type { Tool } from "../tools/tool.js";
 import { Engine, type RestoredState } from "./engine.js";
 import { Memory } from "./memory.js";
 import type { ClosesSource } from "./settlement.js";
@@ -69,6 +70,8 @@ type EngineSettings = {
   catalog?: Catalog;
   /** Whether a person is there to answer the main agent's questions (the terminal UI). */
   asks?: boolean;
+  /** Extra tools for the main agent only (the web integration's paper_trade bridge). */
+  mainTools?: readonly Tool[];
 };
 
 /**
@@ -242,6 +245,7 @@ export function createEngine(settings: EngineSettings): Engine {
     now: clock,
     summarySampling: { ...sampling.plain, thinking: false },
     ...(settings.asks ? { asks: true } : {}),
+    ...(settings.mainTools?.length ? { mainTools: settings.mainTools } : {}),
     ...(settings.dataDir
       ? {
           memory: new Memory(settings.dataDir, {

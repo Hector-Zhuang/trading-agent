@@ -120,6 +120,8 @@ const eventSchemas = [
     type: z.literal("session.started"),
     model: z.string(),
     version: z.string(),
+    /** The model's context window in tokens, when known: powers the web UI's usage meter. */
+    contextWindow: z.number().int().positive().optional(),
   }),
   z.object({ type: z.literal("session.resumed"), fromSeq: z.number().int().nonnegative() }),
   // turn: one user question

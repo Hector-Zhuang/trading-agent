@@ -1,0 +1,329 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/inter";
+
+/*
+ * shadcn/ui (base-rhea) design tokens. The trading terminal is dark-only, so the
+ * shadcn semantic tokens are mapped directly to the same dark palette used by
+ * styles.css. `@theme inline` makes utilities like bg-background / text-muted-
+ * foreground compile to the runtime CSS variables below.
+ */
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --radius: 0.625rem;
+
+  /* The trading terminal is dark-only: shadcn semantic tokens map to the same
+     palette as the custom styles.css variables. */
+  --background: #0b0e14;
+  --foreground: #e6ebf5;
+  --card: #121722;
+  --card-foreground: #e6ebf5;
+  --popover: #141a26;
+  --popover-foreground: #e6ebf5;
+  --primary: #0fdc78;
+  --primary-foreground: #04130c;
+  --secondary: #1c2433;
+  --secondary-foreground: #e6ebf5;
+  --muted: #1a2130;
+  --muted-foreground: #8b97ab;
+  --accent: #232c3d;
+  --accent-foreground: #e6ebf5;
+  --destructive: #ea3943;
+  --destructive-foreground: #ffffff;
+  --border: #232c3d;
+  --input: #2f3a4f;
+  --ring: rgba(15, 220, 120, 0.45);
+
+  --sidebar: #121722;
+  --sidebar-foreground: #e6ebf5;
+  --sidebar-primary: #0fdc78;
+  --sidebar-primary-foreground: #04130c;
+  --sidebar-accent: #1c2433;
+  --sidebar-accent-foreground: #e6ebf5;
+  --sidebar-border: #232c3d;
+  --sidebar-ring: rgba(15, 220, 120, 0.45);
+
+  --chart-1: #0fdc78;
+  --chart-2: #4ea1ff;
+  --chart-3: #f0b90b;
+  --chart-4: #a06bff;
+  --chart-5: #ea3943;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  --font-sans: 'Inter Variable', sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas,
+    monospace;
+  --font-heading: var(--font-sans);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/* Base resets are intentionally minimal: the trading terminal already ships its
+   own comprehensive styles.css. Tailwind preflight would otherwise restyle every
+   existing control, so only normalize the shadcn-managed surface. */
+.ai-surface {
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+.ai-surface *,
+.ai-surface *::before,
+.ai-surface *::after {
+  border-color: var(--border);
+}
+
+/* Streamdown markdown rendering inside the Agent panel */
+.ai-markdown {
+  font-size: 13.5px;
+  line-height: 1.72;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+
+.ai-markdown > :first-child {
+  margin-top: 0;
+}
+
+.ai-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.ai-markdown h1,
+.ai-markdown h2,
+.ai-markdown h3,
+.ai-markdown h4 {
+  font-weight: 700;
+  line-height: 1.35;
+  margin: 14px 0 7px;
+  color: var(--foreground);
+}
+
+.ai-markdown h1 {
+  font-size: 17px;
+}
+
+.ai-markdown h2 {
+  font-size: 15.5px;
+}
+
+.ai-markdown h3 {
+  font-size: 14.5px;
+}
+
+.ai-markdown h4 {
+  font-size: 13.5px;
+}
+
+.ai-markdown p {
+  margin: 7px 0;
+  white-space: normal;
+}
+
+.ai-markdown a {
+  color: #4ea1ff;
+  text-decoration: none;
+}
+
+.ai-markdown a:hover {
+  text-decoration: underline;
+}
+
+.ai-markdown strong,
+.ai-markdown [data-streamdown="strong"] {
+  font-weight: 700;
+  color: #f2f6ff;
+}
+
+.ai-markdown em {
+  font-style: italic;
+}
+
+.ai-markdown ul,
+.ai-markdown ol {
+  margin: 7px 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ai-markdown ul {
+  list-style: disc;
+}
+
+.ai-markdown ol {
+  list-style: decimal;
+}
+
+.ai-markdown li::marker {
+  color: var(--muted-foreground);
+}
+
+.ai-markdown blockquote {
+  margin: 9px 0;
+  padding: 4px 12px;
+  border-left: 3px solid var(--primary);
+  color: var(--muted-foreground);
+  background: rgba(15, 220, 120, 0.05);
+  border-radius: 0 8px 8px 0;
+}
+
+.ai-markdown hr {
+  margin: 14px 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.ai-markdown code:not(pre code) {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  background: rgba(0, 0, 0, 0.32);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 1px 5px;
+  color: #9be7c0;
+}
+
+.ai-markdown pre {
+  margin: 9px 0;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: #070a10 !important;
+  overflow-x: auto;
+}
+
+.ai-markdown pre code {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+
+.ai-markdown table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 10px 0;
+  font-size: 12.5px;
+  display: block;
+  overflow-x: auto;
+}
+
+.ai-markdown th,
+.ai-markdown td {
+  border: 1px solid var(--border);
+  padding: 6px 10px;
+  text-align: left;
+  white-space: normal;
+}
+
+.ai-markdown th {
+  background: var(--muted);
+  font-weight: 600;
+}
+
+.ai-markdown tr:nth-child(even) td {
+  background: rgba(255, 255, 255, 0.018);
+}
+
+.ai-markdown input[type="checkbox"] {
+  margin-right: 6px;
+  accent-color: var(--primary);
+}
+
+/* Streamdown's own wrapper sometimes adds trailing layout; keep it contained */
+.ai-markdown [data-streamdown] {
+  min-width: 0;
+}
+/*
+ ---break---
+ */
+.dark {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
+}
+/*
+ ---break---
+ */
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+}

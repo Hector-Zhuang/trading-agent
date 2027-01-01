@@ -35,7 +35,7 @@ import { withinTurn } from "../data/request-scope.js";
 import { citationsOf, type EvidenceRecord, EvidenceStore } from "../tools/evidence-store.js";
 import { type Tool, ToolRegistry } from "../tools/index.js";
 import { calendarContext } from "./calendar.js";
-import { compact, compactionPlan, turnsOf } from "./compaction.js";
+import { compact, compactionPlan, forcedCompactionPlan, turnsOf } from "./compaction.js";
 import { type RunRecord, type Skill, TurnRuntime } from "./delegation.js";
 import type { Memory } from "./memory.js";
 
@@ -64,6 +64,8 @@ export type EngineOptions = {
   limits?: Limits;
   /** Tools every agent has besides its data tools (compute, the evidence tool); none unless given. */
   core?: readonly Tool[];
+  /** Extra tools available to the MAIN agent only (not sub-agents), e.g. the web paper-trade bridge. */
+  mainTools?: readonly Tool[];
   /** The session's recorded results; a store of this engine's own, kept in memory, unless given. */
   evidence?: EvidenceStore;
   /** Whether a person is there to answer the main agent's questions (the terminal UI); not unless set. */
@@ -274,6 +276,9 @@ export class Engine {
         type: "session.started",
         model: client.model,
         version: this.options.version,
+        ...(this.options.main.contextWindow
+          ? { contextWindow: this.options.main.contextWindow }
+          : {}),
       });
       if (this.options.restore) emitTurn({ type: "session.resumed", fromSeq: this.options.restore.seq });
     }
@@ -311,7 +316,11 @@ export class Engine {
       turn,
       emit: emitAside,
     });
-    const tools = [...runtime.tools(), ...(memory?.tools ?? [])];
+    const tools = [
+      ...runtime.tools(),
+      ...(memory?.tools ?? []),
+      ...(this.options.mainTools ?? []),
+    ];
     const data = new Set(registry.list().map((tool) => tool.name));
     // The main agent's context: its prompt, the skills it may load, the user's saved notes and the turn's dates.
     const specWith = (notes: string) => ({
@@ -564,6 +573,53 @@ export class Engine {
       ...(this.historyTokens !== undefined ? { tokensBefore: this.historyTokens } : {}),
     });
     return { history: result.history, ...(result.prefix ? { prefix: result.prefix } : {}) };
+  }
+
+  /**
+   * Manual compaction for a one-shot `--compact <session>` CLI process: summarizes the current
+   * history even when it is under the automatic half-window threshold, replaces this engine's
+   * history and reports the same events as automatic compaction. The caller persists the returned
+   * history through a session commit; `prefix` (the summary with no kept turn) must be stored as a
+   * user message so the summary survives the process exit.
+   */
+  async compactNow(
+    signal: AbortSignal | undefined,
+    emit: (event: Event) => void,
+  ): Promise<
+    | { status: "completed"; turns: number; kept: number; history: Message[]; prefix?: string }
+    | { status: "skipped"; reason: string }
+    | { status: "failed"; error: { kind: string; message: string } }
+  > {
+    const window = this.options.main.contextWindow;
+    if (window === undefined) return { status: "skipped", reason: "no context window configured" };
+    const plan = forcedCompactionPlan(this.history, window);
+    if (!plan) return { status: "skipped", reason: "not enough conversation history to compact" };
+    const turns = turnsOf(plan.summarize).length;
+    emit({ type: "compaction.started", turns });
+    const result = await compact(
+      plan,
+      window,
+      this.options.client,
+      this.options.summarySampling,
+      signal ?? new AbortController().signal,
+    );
+    if (signal?.aborted) return { status: "skipped", reason: "cancelled" };
+    if ("error" in result) {
+      emit({ type: "compaction.failed", error: result.error });
+      return { status: "failed", error: result.error };
+    }
+    this.history = result.history;
+    // The replacement was never measured by the model; the next turn re-measures.
+    this.historyTokens = undefined;
+    const kept = turnsOf(plan.keep).length;
+    emit({ type: "compaction.completed", turns, kept });
+    return {
+      status: "completed",
+      turns,
+      kept,
+      history: result.history,
+      ...(result.prefix ? { prefix: result.prefix } : {}),
+    };
   }
 }
 

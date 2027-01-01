@@ -12,6 +12,7 @@ import { hostname } from "node:os";
 import { join } from "node:path";
 import { SESSIONS_DIR } from "../config/index.js";
 import {
+  type Event,
   type EventEnvelope,
   errorText,
   type Message,
@@ -387,6 +388,57 @@ export class Session {
       },
     );
     return { id: turn.id, events, outcome, cancel: turn.cancel };
+  }
+
+  /**
+   * One-shot manual compaction for `--compact <id>`: runs the engine's summarization without a
+   * user turn and commits the replacement history as a turn commit, so the next `--resume` starts
+   * from compacted context. No conversation event envelopes are recorded; `emit` only carries the
+   * compaction lifecycle events for the calling CLI to print as JSONL.
+   */
+  async compactNow(
+    signal: AbortSignal | undefined,
+    emit: (event: Event) => void,
+  ): Promise<
+    | { status: "completed"; turns: number; kept: number }
+    | { status: "skipped"; reason: string }
+    | { status: "failed"; error: { kind: string; message: string } }
+  > {
+    this.takeUp(true);
+    const engine = this.current;
+    const running = {};
+    this.running = running;
+    try {
+      const outcome = await engine.compactNow(signal, emit);
+      if (outcome.status === "completed") {
+        // With no turn kept the summary is returned as a prefix meant for the next question; store
+        // it as the opening user message so it survives this short-lived process.
+        const replaced: Message[] =
+          outcome.history.length > 0
+            ? outcome.history
+            : outcome.prefix
+              ? [{ role: "user", text: outcome.prefix }]
+              : [];
+        const commit: TurnEntry = {
+          kind: "turn",
+          turn: `compact-${Date.now().toString(36)}`,
+          model: engine.model,
+          ...(engine.route ? { route: engine.route } : {}),
+          ...(engine.replayKey !== undefined ? { replayKey: engine.replayKey } : {}),
+          status: "completed",
+          replaced,
+          added: [],
+          runs: [],
+        };
+        this.write([commit], (size) => this.sync?.schedule(size));
+        await this.writes;
+      }
+      return outcome.status === "completed"
+        ? { status: "completed", turns: outcome.turns, kept: outcome.kept }
+        : outcome;
+    } finally {
+      this.ended(running);
+    }
   }
 
   async close(): Promise<void> {

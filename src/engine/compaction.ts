@@ -58,6 +58,24 @@ export function compactionPlan(
   };
 }
 
+/**
+ * A manual "compact now" plan: same keep-the-last-turn rule as automatic compaction, but without the
+ * half-window threshold. Returns undefined when there is no conversation worth summarizing.
+ */
+export function forcedCompactionPlan(
+  history: readonly Message[],
+  window: number,
+): { summarize: Message[]; keep: Message[] } | undefined {
+  const turns = turnsOf(history);
+  if (turns.length < 2) return undefined;
+  const last = turns.at(-1) ?? [];
+  const keepLast = tokens(last) <= window / 4;
+  return {
+    summarize: (keepLast ? turns.slice(0, -1) : turns).flat(),
+    keep: keepLast ? last : [],
+  };
+}
+
 /** Output the summary may take in `window`: a quarter of it at most. */
 function summaryTokens(window: number): number {
   return Math.min(CONTEXT.summaryTokens, Math.floor(window / 4));
