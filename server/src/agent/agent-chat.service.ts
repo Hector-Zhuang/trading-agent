@@ -24,7 +24,7 @@ export interface CompactOutcome {
  * Bridges the web UI to the real TradingAgents CLI/engine without importing its ESM bundle:
  * each chat request spawns `node dist/cli/main.js -p <q> --json [--resume <id>]` and re-emits
  * every JSONL event envelope as an SSE `agent` event. The child inherits this server's auth/config
- * (~/.tauric), and gets PAPER_TRADING_URL/PAPER_AGENT_TOKEN so its paper_trade tool can propose.
+ * (~/.tauric), and gets PAPER_TRADING_URL/PAPER_AGENT_TOKEN for paper-account and automation tools.
  */
 @Injectable()
 export class AgentChatService {

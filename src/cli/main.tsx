@@ -47,6 +47,7 @@ import {
 import { EXIT, runHeadless } from "../headless/run.js";
 import { paperTradeTool } from "../tools/paper-trade.js";
 import { paperWatchlistTool } from "../tools/paper-watchlist.js";
+import { paperAutomationTool } from "../tools/paper-automation.js";
 import { type Args, EXIT_USAGE, misuseOf, parse, USAGE } from "./args.js";
 import type { ChatControls } from "./ChatApp.js";
 import { FlowCancelledError } from "./form/form-ui.js";
@@ -291,7 +292,7 @@ async function main(argv: string[]): Promise<number> {
         // Web integration only: the NestJS bridge exports PAPER_TRADING_URL for its CLI child.
         // The normal TUI/CLI has no such env var, so its toolset and behavior are unchanged.
         ...(process.env.PAPER_TRADING_URL
-          ? { mainTools: [paperTradeTool(), paperWatchlistTool()] }
+          ? { mainTools: [paperTradeTool(), paperWatchlistTool(), paperAutomationTool()] }
           : {}),
         ...init,
       });

@@ -21,6 +21,7 @@ import {
   Database,
   ListChecks,
   LoaderCircle,
+  Trash2,
   Wrench,
 } from "lucide-react";
 import type {
@@ -157,6 +158,47 @@ interface MeterState {
 }
 
 const METER_KEY = "paper-trading.context-meter.v1";
+const CHAT_STORE_KEY = "paper-trading.agent-chat.v1";
+
+interface ChatStore {
+  version: 1;
+  turns: Turn[];
+  sessionId: string | null;
+  proposalMap: Record<string, AgentProposal>;
+}
+
+function loadChatStore(): ChatStore {
+  const empty: ChatStore = { version: 1, turns: [], sessionId: null, proposalMap: {} };
+  try {
+    const raw = localStorage.getItem(CHAT_STORE_KEY);
+    if (!raw) return empty;
+    const value = JSON.parse(raw) as Partial<ChatStore>;
+    if (value.version !== 1 || !Array.isArray(value.turns)) return empty;
+    const turns = value.turns.filter(
+      (turn): turn is Turn =>
+        typeof turn === "object" &&
+        turn !== null &&
+        typeof (turn as Turn).id === "string" &&
+        typeof (turn as Turn).question === "string" &&
+        Array.isArray((turn as Turn).items),
+    );
+    return {
+      version: 1,
+      turns: turns.map((turn) =>
+        turn.status === "running"
+          ? { ...turn, status: "aborted", error: "The page reloaded while this response was running." }
+          : turn,
+      ),
+      sessionId: typeof value.sessionId === "string" ? value.sessionId : null,
+      proposalMap:
+        value.proposalMap && typeof value.proposalMap === "object" && !Array.isArray(value.proposalMap)
+          ? value.proposalMap
+          : {},
+    };
+  } catch {
+    return empty;
+  }
+}
 
 function loadMeterStore(): Record<string, MeterState> {
   try {
@@ -185,11 +227,12 @@ interface AgentPanelProps {
 }
 
 export default function AgentPanel({ onClose }: AgentPanelProps) {
+  const [initialChat] = useState(loadChatStore);
   const [draft, setDraft] = useState("");
-  const [turns, setTurns] = useState<Turn[]>([]);
+  const [turns, setTurns] = useState<Turn[]>(initialChat.turns);
   const [running, setRunning] = useState(false);
-  const [sessionId, setSessionId] = useState<string | null>(null);
-  const [proposalMap, setProposalMap] = useState<Record<string, AgentProposal>>({});
+  const [sessionId, setSessionId] = useState<string | null>(initialChat.sessionId);
+  const [proposalMap, setProposalMap] = useState<Record<string, AgentProposal>>(initialChat.proposalMap);
   const [orphanProposals, setOrphanProposals] = useState<AgentProposal[]>([]);
   const [bootError, setBootError] = useState<string | null>(null);
 
@@ -204,11 +247,23 @@ export default function AgentPanel({ onClose }: AgentPanelProps) {
   const [memoryOpen, setMemoryOpen] = useState(false);
 
   const abortRef = useRef<AbortController | null>(null);
-  const sessionRef = useRef<string | undefined>(undefined);
+  const sessionRef = useRef<string | undefined>(initialChat.sessionId ?? undefined);
   const turnCounterRef = useRef(0);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const stickRef = useRef(true);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  // Keep chat messages and the resumable engine session in this browser until the user clears them.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      try {
+        localStorage.setItem(CHAT_STORE_KEY, JSON.stringify({ version: 1, turns, sessionId, proposalMap }));
+      } catch {
+        // Keep the live transcript usable if browser storage is blocked or full.
+      }
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [turns, sessionId, proposalMap]);
 
   // Proposals created before a page reload have no timeline/tool row here; surface them in a queue.
   useEffect(() => {
@@ -718,6 +773,26 @@ export default function AgentPanel({ onClose }: AgentPanelProps) {
     abortRef.current?.abort();
   };
 
+  const clearChat = () => {
+    if (running) return;
+    try {
+      localStorage.removeItem(CHAT_STORE_KEY);
+    } catch {
+      // State still clears for this page if browser storage is unavailable.
+    }
+    sessionRef.current = undefined;
+    turnCounterRef.current = 0;
+    setTurns([]);
+    setSessionId(null);
+    setProposalMap(
+      Object.fromEntries(Object.values(proposalMap).filter((proposal) => proposal.status === "pending").map((proposal) => [proposal.id, proposal])),
+    );
+    setDraft("");
+    setMeter({});
+    setCompactBanner(null);
+    setMeterOpen(false);
+  };
+
   const compactNow = async () => {
     const id = sessionRef.current ?? sessionId;
     if (!id || compacting || running) return;
@@ -759,13 +834,6 @@ export default function AgentPanel({ onClose }: AgentPanelProps) {
     <aside className="agent-sidebar ai-surface" aria-label="AI research agent">
       <header className="agent-header">
         <div className="agent-title-row">
-          <div>
-            <h2>AI Research Agent</h2>
-            <p>
-              The real TradingAgents engine — the lead agent calls Equity / Macro / Quant / Risk
-              specialists on demand, with numbered evidence.
-            </p>
-          </div>
           <div className="agent-header-side">
             <button
               type="button"
@@ -780,6 +848,16 @@ export default function AgentPanel({ onClose }: AgentPanelProps) {
             <span className={`conn-pill ${bootError ? "conn-bad" : "conn-ok"}`}>
               {sessionId ? `Session ${sessionId.slice(0, 12)}` : "New session"}
             </span>
+            <button
+              type="button"
+              className="agent-clear"
+              aria-label="Clear chat history"
+              title="Clear chat history"
+              onClick={clearChat}
+              disabled={running || turns.length === 0}
+            >
+              <Trash2 size={13} />
+            </button>
             {onClose ? (
               <button
                 type="button"
@@ -791,12 +869,6 @@ export default function AgentPanel({ onClose }: AgentPanelProps) {
               </button>
             ) : null}
           </div>
-        </div>
-        <div className="guard-banner">
-          Guardrail: the agent&apos;s <code>paper_trade</code> tool only creates{" "}
-          <strong>pending proposals</strong> — nothing is filled automatically. Click
-          &ldquo;Approve &amp; place order&rdquo; to run the standard quote, cash and position
-          risk checks.
         </div>
         {bootError ? <div className="notice notice-error">Failed to load pending proposals: {bootError}</div> : null}
       </header>

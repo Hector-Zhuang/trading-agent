@@ -10,5 +10,6 @@ import { AutomationService } from "./automation.service";
   imports: [MarketModule, RiskModule, TradingModule],
   controllers: [AutomationController],
   providers: [AutomationService, AutomationScheduler],
+  exports: [AutomationService],
 })
 export class AutomationModule {}

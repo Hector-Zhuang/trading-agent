@@ -1,5 +1,7 @@
 import { Body, Controller, Get, Headers, Param, Post, Query, Res } from "@nestjs/common";
 import type { Response } from "express";
+import { AutomationService } from "../automation/automation.service";
+import { CreateAutomationStrategyDto } from "../automation/dto/automation-strategy.dto";
 import { AgentChatService } from "./agent-chat.service";
 import { ProposalsService } from "./proposals.service";
 import { ChatDto, CreateProposalDto } from "./dto";
@@ -9,6 +11,7 @@ export class AgentController {
   constructor(
     private readonly chatService: AgentChatService,
     private readonly proposals: ProposalsService,
+    private readonly automation: AutomationService,
   ) {}
 
   /** Server-Sent Events bridge to the real TradingAgents headless engine. */
@@ -25,6 +28,22 @@ export class AgentController {
   ) {
     this.proposals.verifyToken(token);
     return this.proposals.create(dto);
+  }
+
+  /** Agent-created automation is always a paused draft; enabling it stays a user action in the UI. */
+  @Get("automation/strategies")
+  listAutomationStrategies(@Headers("x-agent-token") token: string | undefined) {
+    this.proposals.verifyToken(token);
+    return this.automation.list();
+  }
+
+  @Post("automation/strategies")
+  createAutomationStrategy(
+    @Headers("x-agent-token") token: string | undefined,
+    @Body() body: CreateAutomationStrategyDto,
+  ) {
+    this.proposals.verifyToken(token);
+    return this.automation.create({ ...body, enabled: false });
   }
 
   @Get("proposals")

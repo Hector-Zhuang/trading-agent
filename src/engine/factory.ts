@@ -70,7 +70,7 @@ type EngineSettings = {
   catalog?: Catalog;
   /** Whether a person is there to answer the main agent's questions (the terminal UI). */
   asks?: boolean;
-  /** Extra tools for the main agent only (the web integration's paper_trade bridge). */
+  /** Extra tools for the main agent only (the web integration's paper-terminal bridges). */
   mainTools?: readonly Tool[];
 };
 
